@@ -47,14 +47,17 @@
             font-size: 22px;
         }
 
-        #login-container input {
+        #login-container input,
+        #login-container select {
             width: 100%;
             padding: 12px;
             margin-bottom: 15px;
             border: 1px solid #ccc;
             border-radius: 6px;
             box-sizing: border-box;
-            font-size: 16px;
+            font-size: 15px;
+            background-color: white;
+            color: #333;
         }
 
         #login-container button {
@@ -65,6 +68,7 @@
             border: none;
             border-radius: 6px;
             font-size: 16px;
+            font-weight: 600;
             cursor: pointer;
             transition: background 0.3s;
         }
@@ -75,7 +79,7 @@
 
         #error-msg {
             color: #d83b01;
-            margin-top: 10px;
+            margin-top: 12px;
             font-size: 14px;
             display: none;
         }
@@ -135,11 +139,21 @@
             background-color: rgba(255, 255, 255, 0.25);
         }
 
-        /* Estilo para la pestaña activa */
         .tab-btn.active {
             background-color: #0078d4;
             border-color: #0078d4;
             font-weight: 600;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        #user-badge {
+            font-size: 13px;
+            color: #d0c4e2;
         }
 
         header button.logout-btn {
@@ -183,13 +197,27 @@
             <img src="https://lh3.googleusercontent.com/d/1GbPvi7et3lJsACaLpjfW2lnS5oPOV8B0" alt="Logo Cliente">
         </div>
         <h2>Acceso Restringido</h2>
-        <p style="color: #666; font-size: 14px; margin-bottom: 20px;">Introduce tu código de acceso para visualizar el panel.</p>
+        <p style="color: #666; font-size: 14px; margin-bottom: 20px;">Identifícate e introduce tu código de acceso.</p>
+        
+        <input type="text" id="user-name" placeholder="Nombre y Apellido" required>
+        
+        <select id="user-region">
+            <option value="" disabled selected>Selecciona tu Región</option>
+            <option value="Capital / Gran Caracas">Capital / Gran Caracas</option>
+            <option value="Central">Central</option>
+            <option value="Occidente">Occidente</option>
+            <option value="Oriente">Oriente</option>
+            <option value="Andes">Andes</option>
+            <option value="Guayana">Guayana</option>
+            <option value="Nacional / Gerencia">Nacional / Gerencia</option>
+        </select>
+
         <input type="password" id="access-code" placeholder="Código de acceso">
         <button onclick="verificarCodigo()">Entrar</button>
-        <div id="error-msg">Código incorrecto. Inténtalo de nuevo.</div>
+        <div id="error-msg">Por favor completa todos los campos con un código válido.</div>
     </div>
 
-    <!-- Contenedor Principal (Oculto inicialmente) -->
+    <!-- Contenedor Principal -->
     <div id="dashboard-container">
         <header>
             <div class="header-left">
@@ -198,68 +226,124 @@
                     <img src="https://lh3.googleusercontent.com/d/1GbPvi7et3lJsACaLpjfW2lnS5oPOV8B0" alt="Logo Cliente">
                 </div>
                 
-                <!-- PESTAÑAS DE NAVEGACIÓN INTERNA -->
                 <div class="header-tabs">
                     <button class="tab-btn active" onclick="cambiarPestana('powerbiDB', this)">📊 Panel de Control - Nacional</button>
                     <button class="tab-btn" onclick="cambiarPestana('powerbiTP', this)">📊 Tienda Perfecta</button>
                 </div>
             </div>
 
-            <button class="logout-btn" onclick="cerrarSesion()">Salir</button>
+            <div class="header-right">
+                <span id="user-badge"></span>
+                <button class="logout-btn" onclick="cerrarSesion()">Salir</button>
+            </div>
         </header>
 
-        <!-- SECCIÓN 1: POWER BI DB (Activa por defecto) -->
+        <!-- SECCIÓN 1: POWER BI DB -->
         <div id="seccion-powerbiDB" class="content-section active">
             <iframe title="ReportePowerBI-DB" src="https://app.powerbi.com/view?r=eyJrIjoiNDFhMTA0NWEtODg0Ny00YjhjLWIwNDYtNDVlNTA4ZGZjYTRjIiwidCI6IjliNzVhNTU3LWQ2MTMtNDgyOC1iYjNjLWU3NGRhN2EwOTk1ZCIsImMiOjR9" allowFullScreen="true"></iframe>
         </div>
 
-        <!-- SECCIÓN 2: POWER BI TP (Oculta por defecto) -->
+        <!-- SECCIÓN 2: POWER BI TP -->
         <div id="seccion-powerbiTP" class="content-section">
             <iframe title="ReportePowerBI-TP" src="https://app.powerbi.com/view?r=eyJrIjoiMzc0MTNjNzQtNmQ2NS00YzRlLWFjYjUtMjIyN2I5Mjg0ZDhiIiwidCI6IjliNzVhNTU3LWQ2MTMtNDgyOC1iYjNjLWU3NGRhN2EwOTk1ZCIsImMiOjR9" allowFullScreen="true"></iframe>
         </div>
     </div>
 
     <script>
+        // REEMPLAZA ESTA URL CON LA DE TU GOOGLE APPS SCRIPT
+        const TRACKER_URL = "https://script.google.com/macros/s/AKfycbwp2sKQySVyRMn3-kuTn7aVXoztcjNt0Drn2pfMzvXZNNTA59KTyXWOWoB_vU7oK1Mpdg/exec";
         const CLAVES_VALIDAS = ["LACTALISBTL-NACIONAL", "2864", "BTL2026"]; 
 
+        let visitanteIP = "Obteniendo...";
+        let sesionActual = { nombre: "", region: "", clave: "" };
+
+        // 1. Obtener la IP silenciosamente apenas carga la página
+        document.addEventListener("DOMContentLoaded", async () => {
+            try {
+                const res = await fetch("https://api.ipify.org?format=json");
+                const data = await res.json();
+                visitanteIP = data.ip;
+            } catch (e) {
+                visitanteIP = "Bloqueada por navegador";
+            }
+        });
+
+        // 2. Función central para enviar registros al Google Sheet
+        function registrarEvento(evento, nombre, region, clave) {
+            if (!TRACKER_URL || TRACKER_URL.includes("PEGA_AQUI")) return;
+
+            fetch(TRACKER_URL, {
+                method: "POST",
+                mode: "no-cors",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    nombre: nombre,
+                    region: region,
+                    clave: clave,
+                    ip: visitanteIP,
+                    evento: evento,
+                    userAgent: navigator.userAgent
+                })
+            }).catch(err => console.error("Error de registro:", err));
+        }
+
         function verificarCodigo() {
+            const nombreVal = document.getElementById("user-name").value.trim();
+            const regionVal = document.getElementById("user-region").value;
             const inputVal = document.getElementById("access-code").value.trim();
             const errorMsg = document.getElementById("error-msg");
 
+            // Validar que nombre y región no estén vacíos
+            if (nombreVal.length < 3 || !regionVal) {
+                errorMsg.textContent = "Por favor ingresa tu nombre completo y selecciona tu región.";
+                errorMsg.style.display = "block";
+                return;
+            }
+
             if (CLAVES_VALIDAS.includes(inputVal)) {
+                sesionActual = { nombre: nombreVal, region: regionVal, clave: inputVal };
+                
+                // Registrar ingreso exitoso
+                registrarEvento("Ingreso Exitoso", nombreVal, regionVal, inputVal);
+
+                // Mostrar interfaz y badge de usuario
+                document.getElementById("user-badge").textContent = `${nombreVal} (${regionVal})`;
                 document.getElementById("login-container").style.display = "none";
                 document.getElementById("dashboard-container").style.display = "flex";
                 errorMsg.style.display = "none";
             } else {
+                // Registrar intento fallido (muy útil para auditoría)
+                registrarEvento("Intento Fallido", nombreVal, regionVal, inputVal);
+                
+                errorMsg.textContent = "Código incorrecto. Inténtalo de nuevo.";
                 errorMsg.style.display = "block";
             }
         }
 
-        document.getElementById("access-code").addEventListener("keypress", function(event) {
-            if (event.key === "Enter") {
-                verificarCodigo();
-            }
+        // Permitir Enter en cualquiera de los inputs
+        ["user-name", "access-code"].forEach(id => {
+            document.getElementById(id).addEventListener("keypress", function(event) {
+                if (event.key === "Enter") verificarCodigo();
+            });
         });
 
         function cambiarPestana(seccion, boton) {
-            document.querySelectorAll('.content-section').forEach(sec => {
-                sec.classList.remove('active');
-            });
-
-            document.querySelectorAll('.tab-btn').forEach(btn => {
-                btn.classList.remove('active');
-            });
+            document.querySelectorAll('.content-section').forEach(sec => sec.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
 
             if (seccion === 'powerbiDB') {
                 document.getElementById('seccion-powerbiDB').classList.add('active');
+                registrarEvento("Viendo: Panel Nacional", sesionActual.nombre, sesionActual.region, sesionActual.clave);
             } else if (seccion === 'powerbiTP') {
                 document.getElementById('seccion-powerbiTP').classList.add('active');
+                registrarEvento("Viendo: Tienda Perfecta", sesionActual.nombre, sesionActual.region, sesionActual.clave);
             }
 
             boton.classList.add('active');
         }
 
         function cerrarSesion() {
+            registrarEvento("Cerró Sesión", sesionActual.nombre, sesionActual.region, sesionActual.clave);
             document.getElementById("dashboard-container").style.display = "none";
             document.getElementById("login-container").style.display = "block";
             document.getElementById("access-code").value = "";
@@ -267,5 +351,7 @@
         }
     </script>
 
+</body>
+</html>
 </body>
 </html>
